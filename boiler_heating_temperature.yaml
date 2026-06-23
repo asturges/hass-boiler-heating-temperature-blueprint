@@ -1,0 +1,89 @@
+blueprint:
+  name: Boiler Heating Temperature
+  description: >
+    Sets the boiler heating temperature when hot water demand changes or
+    on Home Assistant startup. Uses the HW temperature setpoint when either
+    the hot water switch or HW input sensor is on; reverts to the compensation
+    flow temperature when both are off.
+  domain: automation
+  input:
+    hot_water_switch:
+      name: Hot Water Switch
+      description: Switch controlling hot water demand.
+      selector:
+        entity:
+          domain: switch
+    hw_input_sensor:
+      name: HW Input Sensor
+      description: Binary sensor indicating hot water input/demand.
+      selector:
+        entity:
+          domain: binary_sensor
+    boiler_heating_temperature:
+      name: Boiler Heating Temperature
+      description: Number entity for the boiler heating setpoint.
+      selector:
+        entity:
+          domain: number
+    hw_temp:
+      name: HW Temperature
+      description: >
+        Input number holding the hot water heating temperature setpoint.
+      selector:
+        entity:
+          domain: input_number
+    flow_temp_sensor:
+      name: Flow Temperature Sensor
+      description: >
+        Sensor reporting the compensation/heating flow temperature to use
+        when hot water demand is off.
+      selector:
+        entity:
+          domain: sensor
+
+trigger:
+  - platform: state
+    entity_id: !input hot_water_switch
+  - platform: state
+    entity_id: !input hw_input_sensor
+  - platform: homeassistant
+    event: start
+    id: startup
+
+condition: []
+
+variables:
+  hw_temp: !input hw_temp
+  flow_temp_sensor: !input flow_temp_sensor
+
+action:
+  - if:
+      - condition: trigger
+        id: startup
+    then:
+      - delay:
+          seconds: 60
+  - choose:
+      - conditions:
+          - condition: or
+            conditions:
+              - condition: state
+                entity_id: !input hot_water_switch
+                state: "on"
+              - condition: state
+                entity_id: !input hw_input_sensor
+                state: "on"
+        sequence:
+          - service: number.set_value
+            target:
+              entity_id: !input boiler_heating_temperature
+            data:
+              value: "{{ states(hw_temp) | float }}"
+    default:
+      - service: number.set_value
+        target:
+          entity_id: !input boiler_heating_temperature
+        data:
+          value: "{{ states(flow_temp_sensor) | float }}"
+
+mode: single
